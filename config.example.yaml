@@ -1,8 +1,8 @@
 # Copy this file to config.yaml and edit. Secrets (Telegram token etc.) go in .env, never here.
 
 settings:
-  interval_seconds: 60       # check every minute (site-friendly minimum is ~30)
-  jitter_seconds: 10
+  interval_seconds: 180      # check every 3 minutes
+  jitter_seconds: 15
   state_file: state.json     # remembers what you were already told
   alert_after_failures: 3    # get a warning if a site keeps failing (blocked, layout changed)
 
