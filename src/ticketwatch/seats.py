@@ -21,11 +21,18 @@ class Release:
     def __bool__(self) -> bool:
         return bool(self.tiers or self.total)
 
-    def text(self) -> str:
+    def text(self, show: Show | None = None) -> str:
+        """'PLATINUM 0 -> 12 | total 18 -> 30 seats | other tiers now: GOLD 8, SILVER 10'"""
         parts = [f"{label} {a} -> {b}" for label, a, b in self.tiers]
+        out = ", ".join(parts)
         if self.total:
-            parts.append(f"total {self.total[0]} -> {self.total[1]}")
-        return ", ".join(parts)
+            out += (" | " if out else "") + f"total {self.total[0]} -> {self.total[1]} seats"
+        if show is not None:
+            changed = {label for label, _, _ in self.tiers}
+            rest = [f"{label} {a}" for label, a, _ in show.areas if label not in changed]
+            if rest:
+                out += " | now: " + ", ".join(rest)
+        return out
 
 
 def snapshot(show: Show) -> dict:

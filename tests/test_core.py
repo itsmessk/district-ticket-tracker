@@ -194,6 +194,7 @@ def test_held_back_top_tier_release_is_detected():
     rel, ref = detect(ref, tiered(12, 8, 10), 5)            # platinum released after the rush
     assert [(t, a, b) for t, a, b in rel.tiers] == [("PLATINUM", 0, 12)]
     assert rel.total == (18, 30) and "PLATINUM 0 -> 12" in rel.text()
+    assert rel.text(tiered(12, 8, 10)) == "PLATINUM 0 -> 12 | total 18 -> 30 seats | now: GOLD 8, SILVER 10"
     rel, ref = detect(ref, tiered(12, 8, 10), 5)            # same numbers next check: no repeat
     assert not rel
 
@@ -250,3 +251,11 @@ def test_bot_seatalert_command(tmp_path):
     c.handle("/set 1 seatalert off")
     assert store.watches[0].seat_alert == 0 and "off" in c.handle("/list")
     assert "number" in c.handle("/set 1 seatalert lots")
+
+
+def test_new_show_alert_includes_seats_and_tiers():
+    w = Watch("w", "Avengers", "chennai")
+    m = runner.format_messages(w, [tiered(0, 8, 10), show(time="01:00 PM", seats=40)])[0]
+    body = " | ".join(m.lines)
+    assert "09:55 AM IMAX 3D (Tamil) - 18 seats (PLATINUM 0, GOLD 8, SILVER 10)" in body
+    assert "01:00 PM IMAX 3D (Tamil) - 40 seats" in body

@@ -55,6 +55,15 @@ def _clock(t: str) -> tuple[int, int]:
         return (99, 0)
 
 
+def _seats_text(s: Show) -> str:
+    """' - 40 seats (BUDGET 12, ELITE 28)' / ' - 40 seats' / ''"""
+    if s.seats is None and not s.areas:
+        return ""
+    total = s.seats if s.seats is not None else sum(a for _, a, _ in s.areas)
+    tiers = f" ({', '.join(f'{l} {a}' for l, a, _ in s.areas)})" if s.areas else ""
+    return f" - {total} seats{tiers}"
+
+
 def format_messages(watch: Watch, new: list[Show], limit: int = 3000) -> list[Message]:
     by_theatre: dict[tuple[str, str], list[Show]] = defaultdict(list)
     for s in new:
@@ -69,7 +78,7 @@ def format_messages(watch: Watch, new: list[Show], limit: int = 3000) -> list[Me
             times = ", ".join(
                 f"{s.time}" + (f" {s.format}" if s.format and s.format != s.label else "")
                 + (f" ({s.language})" if s.language else "")
-                + (f" - {s.seats} seats" if s.seats is not None else "")
+                + _seats_text(s)
                 for s in sorted(ss, key=lambda x: _clock(x.time)))
             lines.append(f"  {d}: {times}"[:600])
         blocks.append(lines)
@@ -101,7 +110,7 @@ def format_releases(watch: Watch, items: list[tuple[Show, Release]]) -> list[Mes
         lines = [f"{theatre} [{provider}]"]
         for s, r in sorted(rows, key=lambda x: (x[0].date, _clock(x[0].time))):
             what = " ".join(x for x in (s.format if s.format != s.label else "", f"({s.language})" if s.language else "") if x)
-            lines.append(f"  {s.date} {s.time} {what}: {r.text()}"[:400])
+            lines.append(f"  {s.date} {s.time} {what}: {r.text(s)}"[:500])
         blocks.append(lines)
     return _pack(f"Seats released: {watch.movie}", blocks, items[0][0].url)
 
