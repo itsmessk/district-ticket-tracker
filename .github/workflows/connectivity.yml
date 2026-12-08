@@ -1,0 +1,12 @@
+# Manual check: can GitHub's servers reach the booking sites? Sends no notifications, needs no secrets.
+name: connectivity
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install .
+      - run: ticketwatch find --movie "Avengers: Doomsday" --city chennai --provider district

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ticketwatch"
+version = "0.1.0"
+description = "Get notified the moment tickets open for any movie, at any theatre, in any city."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["httpx>=0.27", "pyyaml>=6.0"]
+keywords = ["movies", "tickets", "bookmyshow", "district", "telegram", "notifier", "bot"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+ticketwatch = "ticketwatch.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
