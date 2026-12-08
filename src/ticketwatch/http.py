@@ -4,7 +4,7 @@ import time
 
 import httpx
 
-UA = "ticketwatch/0.1 (+https://github.com/itsmessk/ticketwatch)"
+UA = "ticketwatch/0.1 (+https://github.com/itsmessk/district-ticket-tracker)"
 
 
 class FetchError(RuntimeError):

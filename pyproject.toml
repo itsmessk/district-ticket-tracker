@@ -27,5 +27,5 @@ where = ["src"]
 testpaths = ["tests"]
 
 [project.urls]
-Homepage = "https://github.com/itsmessk/ticketwatch"
-Issues = "https://github.com/itsmessk/ticketwatch/issues"
+Homepage = "https://github.com/itsmessk/district-ticket-tracker"
+Issues = "https://github.com/itsmessk/district-ticket-tracker/issues"
