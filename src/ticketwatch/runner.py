@@ -9,6 +9,7 @@ from collections import defaultdict
 import httpx
 
 from .config import Config
+from .formatting import format_new as format_messages, format_releases
 from .http import make_client
 from .matching import matches
 from .models import Show, Watch
@@ -43,76 +44,6 @@ def collect(client: httpx.Client, watch: Watch, state: State,
             notes.append(f"{pname}: {res.note}")
         shows += [s for s in res.shows if matches(s, watch)]
     return shows, notes, ok
-
-
-def _clock(t: str) -> tuple[int, int]:
-    """'01:20 PM' -> (13, 20) so times sort chronologically."""
-    try:
-        hm, ap = t.split()
-        h, m = (int(x) for x in hm.split(":"))
-        return (h % 12 + (12 if ap.upper() == "PM" else 0), m)
-    except ValueError:
-        return (99, 0)
-
-
-def _seats_text(s: Show) -> str:
-    """' - 40 seats (BUDGET 12, ELITE 28)' / ' - 40 seats' / ''"""
-    if s.seats is None and not s.areas:
-        return ""
-    total = s.seats if s.seats is not None else sum(a for _, a, _ in s.areas)
-    tiers = f" ({', '.join(f'{l} {a}' for l, a, _ in s.areas)})" if s.areas else ""
-    return f" - {total} seats{tiers}"
-
-
-def format_messages(watch: Watch, new: list[Show], limit: int = 3000) -> list[Message]:
-    by_theatre: dict[tuple[str, str], list[Show]] = defaultdict(list)
-    for s in new:
-        by_theatre[(s.theatre, s.provider)].append(s)
-    blocks: list[list[str]] = []
-    for (theatre, provider), items in sorted(by_theatre.items()):
-        lines = [f"{theatre} [{provider}]"]
-        by_date: dict[str, list[Show]] = defaultdict(list)
-        for s in items:
-            by_date[s.date].append(s)
-        for d, ss in sorted(by_date.items()):
-            times = ", ".join(
-                f"{s.time}" + (f" {s.format}" if s.format and s.format != s.label else "")
-                + (f" ({s.language})" if s.language else "")
-                + _seats_text(s)
-                for s in sorted(ss, key=lambda x: _clock(x.time)))
-            lines.append(f"  {d}: {times}"[:600])
-        blocks.append(lines)
-    return _pack(f"Tickets open: {watch.movie}", blocks, new[0].url, limit)
-
-
-def _pack(title: str, blocks: list[list[str]], url: str, limit: int = 3000) -> list[Message]:
-    """Pack per-theatre blocks into messages that stay under the chat app's size limit."""
-    chunks: list[list[str]] = [[]]
-    size = 0
-    for b in blocks:
-        n = sum(len(x) + 1 for x in b)
-        if chunks[-1] and size + n > limit:
-            chunks.append([])
-            size = 0
-        chunks[-1] += b
-        size += n
-    total = len(chunks)
-    return [Message(title + (f" ({i}/{total})" if total > 1 else ""), c, url=url)
-            for i, c in enumerate(chunks, 1)]
-
-
-def format_releases(watch: Watch, items: list[tuple[Show, Release]]) -> list[Message]:
-    by_theatre: dict[tuple[str, str], list[tuple[Show, Release]]] = defaultdict(list)
-    for s, r in items:
-        by_theatre[(s.theatre, s.provider)].append((s, r))
-    blocks = []
-    for (theatre, provider), rows in sorted(by_theatre.items()):
-        lines = [f"{theatre} [{provider}]"]
-        for s, r in sorted(rows, key=lambda x: (x[0].date, _clock(x[0].time))):
-            what = " ".join(x for x in (s.format if s.format != s.label else "", f"({s.language})" if s.language else "") if x)
-            lines.append(f"  {s.date} {s.time} {what}: {r.text(s)}"[:500])
-        blocks.append(lines)
-    return _pack(f"Seats released: {watch.movie}", blocks, items[0][0].url)
 
 
 def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx.Client | None = None,

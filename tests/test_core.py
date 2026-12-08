@@ -236,7 +236,7 @@ def test_runner_alerts_on_release_once(tmp_path, monkeypatch):
     assert runner.run_once(cfg, [sink], st, client=c) == 0
     prov.shows = [tiered(14, 8, 10)]
     assert runner.run_once(cfg, [sink], st, client=c) == 1
-    assert "Seats released" in sink.msgs[-1].title and "PLATINUM 0 -> 14" in sink.msgs[-1].lines[1]
+    assert "Seats released" in sink.msgs[-1].title and "PLATINUM 0->14" in " ".join(sink.msgs[-1].lines)
     assert runner.run_once(cfg, [sink], st, client=c) == 0      # not repeated
     st2 = State(str(tmp_path / "s.json")); st2.save()
     prov.shows = [tiered(14, 8, 10)]
@@ -253,9 +253,32 @@ def test_bot_seatalert_command(tmp_path):
     assert "number" in c.handle("/set 1 seatalert lots")
 
 
-def test_new_show_alert_includes_seats_and_tiers():
+def test_new_show_alert_is_a_table_with_separate_language_and_format():
     w = Watch("w", "Avengers", "chennai")
-    m = runner.format_messages(w, [tiered(0, 8, 10), show(time="01:00 PM", seats=40)])[0]
+    shows = [tiered(0, 8, 10), show(time="01:00 PM", seats=40, format="MS INFINITY VISION 3D", language="Hindi")]
+    m = runner.format_messages(w, shows)[0]
+    head = m.lines[1]
+    assert [h for h in head.split()][:5] == ["Date", "Time", "Language", "Format", "Seats"]
     body = " | ".join(m.lines)
-    assert "09:55 AM IMAX 3D (Tamil) - 18 seats (PLATINUM 0, GOLD 8, SILVER 10)" in body
-    assert "01:00 PM IMAX 3D (Tamil) - 40 seats" in body
+    assert "Thu 17 Dec" in body and "09:55 AM" in body and "Tamil" in body and "IMAX 3D" in body
+    assert "Hindi" in body and "MS INFINITY VISION 3D" in body
+    assert "PLATINUM 0  GOLD 8  SILVER 10" in body                  # tier counts on the line below
+    assert m.rich.startswith("<b>PVR Palazzo") and "<pre>" in m.rich and "</pre>" in m.rich
+    assert "<b>Tickets open: Avengers</b>" in m.html() and "<pre>" in m.html()
+
+
+def test_html_is_escaped_and_chunks_stay_small():
+    w = Watch("w", "A<b>", "c")
+    many = [show(theatre=f"T{i} & <Co>", time="09:55 AM") for i in range(60)]
+    msgs = runner.format_messages(w, many)
+    assert len(msgs) > 1 and all(len(m.html()) < 4096 for m in msgs)
+    assert "<Co>" not in msgs[0].html() and "&lt;Co&gt;" in msgs[0].html()
+
+
+def test_release_table():
+    w = Watch("w", "Avengers", "chennai")
+    rel, _ = detect(snapshot(tiered(0, 8, 10)), tiered(12, 8, 10), 5)
+    m = runner.format_releases(w, [(tiered(12, 8, 10), rel)])[0]
+    body = " | ".join(m.lines)
+    assert "Seats released" in m.title and "PLATINUM 0->12" in body and "total 18->30" in body
+    assert "now: GOLD 8  SILVER 10" in body and "Language" in body and "Format" in body

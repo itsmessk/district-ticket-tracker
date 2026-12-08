@@ -10,6 +10,7 @@ class Message:
     title: str
     lines: list[str]            # plain lines of body text
     url: str = ""
+    rich: str = ""            # optional HTML body (Telegram); plain notifiers use `lines`
 
     def text(self) -> str:
         out = [self.title, "", *self.lines]
@@ -18,7 +19,8 @@ class Message:
         return "\n".join(out)
 
     def html(self) -> str:
-        out = [f"<b>{html.escape(self.title)}</b>", "", *[html.escape(x) for x in self.lines]]
+        body = [self.rich] if self.rich else [html.escape(x) for x in self.lines]
+        out = [f"<b>{html.escape(self.title)}</b>", "", *body]
         if self.url:
             out += ["", f'<a href="{html.escape(self.url, quote=True)}">Book now</a>']
         return "\n".join(out)
