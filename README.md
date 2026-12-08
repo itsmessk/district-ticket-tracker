@@ -2,7 +2,7 @@
 
 **Know the moment movie tickets open. Any movie, any theatre, any city.**
 
-[![CI](https://github.com/alteregoofssk/ticketwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/alteregoofssk/ticketwatch/actions/workflows/ci.yml)
+[![CI](https://github.com/itsmessk/ticketwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/itsmessk/ticketwatch/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -40,7 +40,7 @@ Lang: Tamil | Infinity 3D
 ## Quick start
 
 ```bash
-git clone https://github.com/alteregoofssk/ticketwatch && cd ticketwatch
+git clone https://github.com/itsmessk/ticketwatch && cd ticketwatch
 pip install .                                  # Python 3.10+
 cp config.example.yaml config.yaml             # edit: movie, city, theatres...
 cp .env.example .env                           # add your Telegram token + chat id
