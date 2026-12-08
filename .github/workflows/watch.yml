@@ -1,7 +1,8 @@
-# Manual run of ticketwatch on GitHub's servers. NOTE: District currently blocks GitHub runners (HTTP 403), so this
-# is mostly for other providers. To run on a schedule in YOUR private fork, add under `on:`:
-# # Setup: fork the repo, add your settings as a file named `config.yaml` in a PRIVATE fork (or put the
-# YAML into the TICKETWATCH_CONFIG secret), and add TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secrets.
+# Manual run on GitHub's servers. NOTE: District currently blocks GitHub runners (HTTP 403), so this
+# is mostly useful for other providers. To run on a schedule, in YOUR PRIVATE fork add under `on:`
+#   schedule: [{ cron: "*/10 * * * *" }]
+# Setup: put your settings in the TICKETWATCH_CONFIG secret (the YAML) and add the
+# TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secrets. Never commit config.yaml to a public repo.
 name: watch
 on:
   workflow_dispatch: {}
