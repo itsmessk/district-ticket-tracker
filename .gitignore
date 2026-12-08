@@ -5,3 +5,10 @@ state.json
 __pycache__/
 *.egg-info/
 .pytest_cache/
+
+runtime.json
+.env.*
+!.env.example
+dist/
+build/
+*.pyc

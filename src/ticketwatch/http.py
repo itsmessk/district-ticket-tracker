@@ -4,8 +4,7 @@ import time
 
 import httpx
 
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+UA = "ticketwatch/0.1 (+https://github.com/alteregoofssk/ticketwatch)"
 
 
 class FetchError(RuntimeError):

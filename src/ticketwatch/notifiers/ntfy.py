@@ -22,5 +22,10 @@ class Ntfy(Notifier):
         headers = {"Title": msg.title.encode("ascii", "ignore").decode() or "Tickets open", "Priority": "high"}
         if msg.url:
             headers["Click"] = msg.url
-        r = httpx.post(f"{self.server}/{self.topic}", content="\n".join(msg.lines).encode(), headers=headers, timeout=20)
-        r.raise_for_status()
+        try:
+            r = httpx.post(f"{self.server}/{self.topic}", content=chr(10).join(msg.lines).encode(),
+                           headers=headers, timeout=20)
+        except httpx.HTTPError as e:                      # the topic is a secret: never echo the URL
+            raise RuntimeError(f"ntfy request failed: {type(e).__name__}") from None
+        if r.status_code >= 300:
+            raise RuntimeError(f"ntfy rejected the message (HTTP {r.status_code})")

@@ -13,8 +13,8 @@ notifiers:
   # - type: console          # just print (good for testing)
 
 watches:
-  - name: Avengers at my theatres
-    movie: "Avengers: Doomsday"      # any movie
+  - name: Dune at my theatres
+    movie: "Dune Part Three"      # any movie
     city: chennai                    # any city the sites cover
     providers: [district, bookmyshow]
     theatres: ["PVR Palazzo", "AGS Villivakkam"]   # partial names; leave empty for ANY theatre

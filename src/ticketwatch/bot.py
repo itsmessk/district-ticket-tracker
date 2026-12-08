@@ -142,7 +142,7 @@ class Commands:
             w.theatres = []
             return self._changed(f"Watch {n}: now ALL theatres in {w.city}.")
         if not name:
-            return f"Give a theatre name, e.g. /theatre {action} {n} Kolathur"
+            return f"Give a theatre name, e.g. /theatre {action} {n} PVR"
         if action == "add":
             if any(norm(name) == norm(t) for t in w.theatres):
                 return f"'{name}' is already in the list."
@@ -250,7 +250,8 @@ class TelegramBot(threading.Thread):
     def _call(self, method: str, **payload):
         # `timeout` inside the payload is Telegram's long-poll wait; the HTTP timeout is separate
         r = httpx.post(f"{self.api}/{method}", json=payload, timeout=payload.get("timeout", 0) + 20)
-        r.raise_for_status()
+        if r.status_code != 200:                        # the URL contains the token: report the code only
+            raise RuntimeError(f"Telegram {method} failed (HTTP {r.status_code})")
         return r.json()["result"]
 
     def reply(self, text: str) -> None:

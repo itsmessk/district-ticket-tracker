@@ -18,6 +18,10 @@ class Discord(Notifier):
             raise ValueError(f"Discord needs the env var {url_env}")
 
     def send(self, msg: Message) -> None:
-        r = httpx.post(self.url, json={"content": f"**{msg.title}**\n" + "\n".join(msg.lines) + f"\n{msg.url}"[:1900]},
-                       timeout=20)
-        r.raise_for_status()
+        content = (f"**{msg.title}**" + chr(10) + chr(10).join(msg.lines) + chr(10) + msg.url)[:1900]
+        try:
+            r = httpx.post(self.url, json={"content": content}, timeout=20)
+        except httpx.HTTPError as e:                      # never echo the webhook URL (it is a secret)
+            raise RuntimeError(f"Discord request failed: {type(e).__name__}") from None
+        if r.status_code >= 300:
+            raise RuntimeError(f"Discord rejected the message (HTTP {r.status_code})")

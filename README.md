@@ -1,24 +1,51 @@
-# ticketwatch
+# 🎟️ ticketwatch
 
-Get a Telegram message the moment tickets open for **any movie**, at **any theatre**, in **any city**.
-You say what you are waiting for; it checks on a schedule and tells you once per new show.
+**Know the moment movie tickets open. Any movie, any theatre, any city.**
 
-- Works for any movie and city, with optional filters for theatre, date, language, format and minimum seats left
-- Sites: **District** (working), **BookMyShow** (see [Limitations](#limitations))
-- Notifiers: **Telegram**, ntfy, Discord, console
-- Run it on your PC, in Docker/Railway, or free on GitHub Actions
-- **Seat-release alerts**: theatres often hold back premium rows and release them later. For shows already on sale, you're told when seats (or a whole price tier) rise by `seat_alert` (default 5), e.g. `PLATINUM 0 -> 12`
-- Each show is announced once; if it sells out and comes back, you are told again
-- You get a warning if a site keeps failing (blocked, or layout changed)
+[![CI](https://github.com/alteregoofssk/ticketwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/alteregoofssk/ticketwatch/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![License](https://img.shields.io/badge/license-MIT-green)
+
+ticketwatch watches booking sites for you and pings your phone (Telegram, ntfy or Discord) when:
+
+- 🆕 **a show opens** at a theatre you care about
+- 🔓 **held-back seats are released**: theatres often block the premium rows and release them later once the cheap ones sell out
+- ⚠️ **a site breaks** (blocked, or layout changed), so silence never means "nothing happened"
+
+You can run it on your PC or free-ish in the cloud, and **edit everything from Telegram** without touching a server.
+
+```
+Tickets open: Dune Part Three
+
+PVR Palazzo, The Nexus Vijaya Mall, Chennai [district]
+Lang: English | IMAX 3D
+  Thu 17 Dec
+    06:30 PM  120 seats
+       PLATINUM 0  GOLD 45  SILVER 75
+Lang: Tamil | Infinity 3D
+  Thu 17 Dec
+    11:35 PM  1 seats
+```
+
+## Features
+
+- Any movie, any city; filters for theatre, date, language, format and minimum seats left
+- **All languages and formats** (Tamil, English, Hindi... IMAX, 3D, Infinity...) are scanned and shown separately
+- Per-price-tier seat counts, and `PLATINUM 0 -> 12` style **seat-release alerts**
+- Each show is announced once; if it sells out and returns, you are told again
+- **Telegram control panel**: `/shows`, `/theatres`, `/theatre add`, `/set`, `/add`, `/pause`, `/interval`...
+- First run records what is already on sale instead of flooding you
+- Small, readable code with a plugin layout (`providers/`, `notifiers/`) and tests
 
 ## Quick start
 
 ```bash
+git clone https://github.com/alteregoofssk/ticketwatch && cd ticketwatch
 pip install .                                  # Python 3.10+
 cp config.example.yaml config.yaml             # edit: movie, city, theatres...
 cp .env.example .env                           # add your Telegram token + chat id
 
-ticketwatch find --movie "Avengers: Doomsday" --city chennai   # lists exact theatre names
+ticketwatch find --movie "Dune Part Three" --city chennai   # lists exact theatre names
 ticketwatch test-notify                        # check Telegram works
 ticketwatch once --dry-run                     # print what would be sent
 ticketwatch run                                # check every few minutes, forever
@@ -29,24 +56,24 @@ ticketwatch run                                # check every few minutes, foreve
 2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
 3. Put both in `.env` (never in `config.yaml`, never in git).
 
-## Control it from Telegram
+Only the chat id you configure is obeyed; messages from anyone else are ignored.
 
-Once running, message your bot (only your own chat is accepted):
+## Control it from Telegram
 
 | Command | What it does |
 |---|---|
 | `/list` | what is being watched, and its filters |
-| `/theatres` | theatres currently showing the movie |
-| `/theatre add 1 Kolathur` | only alert for theatres matching that name (repeat to add more) |
-| `/theatre remove 1 Kolathur` / `/theatre clear 1` | remove one / back to all theatres |
+| `/shows [n]` | everything on sale now, with your filters applied |
+| `/theatres [n]` | theatres currently showing the movie |
+| `/theatre add 1 PVR` | only alert for theatres matching that name (repeat to add more) |
+| `/theatre remove 1 PVR` / `/theatre clear 1` | remove one / back to all theatres |
 | `/set 1 seatalert 5` / `off` | alert when seats are released on a show (or a price tier) |
 | `/set 1 languages Tamil` · `formats IMAX` · `dates 2026-12-19` · `seats 2` | filters (`clear` removes one) |
 | `/add Dune Part Three @ chennai` / `/remove 2` | watch another movie / stop |
-| `/pause` · `/resume` · `/check` · `/interval 60` | control the loop |
+| `/pause` · `/resume` · `/check` · `/interval 180` | control the loop |
 
 `config.yaml` only seeds the first start. After that, changes made in Telegram are saved (in `runtime.json`
 next to the state file) and survive restarts. Delete `runtime.json` to start from `config.yaml` again.
-A newly added movie records what is already on sale instead of flooding you.
 
 ## Config
 
@@ -59,6 +86,7 @@ watches:
     languages: [Hindi]
     formats: [IMAX]
     min_seats: 2
+    seat_alert: 5                                # seat-release alert threshold, 0 = off
 ```
 Multiple `watches` are supported. See `config.example.yaml`.
 
@@ -67,20 +95,27 @@ Multiple `watches` are supported. See `config.example.yaml`.
 | Where | How |
 |---|---|
 | Your PC | `ticketwatch run` (PC must stay on) |
-| GitHub Actions | `.github/workflows/watch.yml`: add secrets `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TICKETWATCH_CONFIG` (your YAML). Runs every 10 min. |
-| Railway / any VPS | `docker build -t ticketwatch .`, mount `config.yaml`, set the env vars. |
+| **Railway** (tested, runs 24/7) | Deploy the `Dockerfile`, add a volume at `/data`, put `config.yaml` in it (set `state_file: /data/state.json`), set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` as variables. |
+| Any VPS / Raspberry Pi | `docker build -t ticketwatch .`, mount a folder at `/data` with `config.yaml`, pass the env vars. |
+| GitHub Actions | `.github/workflows/watch.yml` is provided, but District currently returns 403 to GitHub's runners (see below). |
 
-Sites may block datacenter IPs (GitHub, Railway). If so you will get a "keeps failing" alert; run it from a home PC or a Raspberry Pi instead.
+## Limitations (please read)
 
-## Limitations
+- **Supported site: District.** It is the one that works. **BookMyShow** blocks Python HTTP clients (HTTP 403, it
+  fingerprints the TLS handshake). The provider can parse their page data (tested), but ticketwatch
+  deliberately does **not** impersonate a browser or use proxies to get around that. Use BookMyShow's own
+  "Notify Me" button for it, or contribute a legitimate way in.
+- Some hosts' IP ranges are blocked by the sites (GitHub Actions is, for District). You get a "keeps failing" alert instead of silence.
+- These sites have no public API. Scrapers break when layouts change; failure alerts and parser tests exist for that reason.
+- Be polite: the default is one check every 3 minutes, and `/interval` refuses anything under 30 s. Respect each site's terms of use.
+- This is a **personal notification tool**. It never logs in, never books, and is not for scalping or reselling.
+- Not affiliated with, endorsed by, or connected to District, Zomato, BookMyShow, Telegram or any theatre. Names are used only to describe compatibility.
 
-- **BookMyShow blocks Python HTTP clients** (HTTP 403, it fingerprints the TLS handshake). The provider parses their page data correctly (tested), but it can only fetch when run from an environment BookMyShow lets through. ticketwatch deliberately does not impersonate a browser to evade this. If you run it, you will get a failure alert instead of silent nothing.
-- These sites have no public API. Scrapers break when layouts change; the failure alert and the parser tests exist for that reason.
-- Please keep the interval at 5 minutes or more and respect each site's terms of use. This is a personal-notification tool, not a ticket-buying or scalping bot, and it never books anything.
+## Adding a site or notifier
 
-## Adding a site
-
-Implement `Provider.fetch()` in `src/ticketwatch/providers/yoursite.py` returning `Show` objects, register it in `providers/__init__.py`, and add a parser test with a small fixture. Notifiers work the same way under `notifiers/`.
+Implement `Provider.fetch()` in `src/ticketwatch/providers/yoursite.py` returning `Show` objects and register it in
+`providers/__init__.py`, with a parser test on a tiny fixture. Notifiers work the same way under `notifiers/`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Development
 
@@ -88,4 +123,4 @@ Implement `Provider.fetch()` in `src/ticketwatch/providers/yoursite.py` returnin
 pip install -e ".[dev]" && pytest
 ```
 
-MIT licensed.
+MIT licensed. Issues and pull requests welcome.
