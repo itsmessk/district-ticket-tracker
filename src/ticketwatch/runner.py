@@ -51,6 +51,8 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
     """One pass over all watches. Returns number of alerts sent."""
     client = client or make_client()
     sent = 0
+    migrating = state.data.get("schema", 1) < state.SCHEMA and not baseline
+    migrated: dict[str, int] = {}
 
     def notify_failure(watch: Watch, provider: str, n: int, err: str) -> None:
         if n == cfg.settings.alert_after_failures:   # alert once, not every cycle
@@ -67,12 +69,15 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
         first_look = not state.is_known(watch.name)
         if ok:
             state.set_known(watch.name)
-        quiet = baseline or first_look   # a brand-new watch records what's on sale instead of flooding you
+        quiet = baseline or first_look or migrating   # a brand-new watch records what's on sale instead of flooding you
         new = [s for s in shows if not state.was_available(skey(s))]
         log.info("[%s] %d matching shows, %d new", watch.name, len(shows), len(new))
         if quiet:   # remember what is already on sale, tell nobody
             for s in new:
                 state.mark(skey(s), True)
+            if migrating and ok and not first_look:
+                for s in new:
+                    migrated[s.language or "?"] = migrated.get(s.language or "?", 0) + 1
             if first_look and ok and not baseline and not dry_run:
                 _deliver(notifiers, Message(
                     f"Now watching: {watch.movie} ({watch.city})",
@@ -94,6 +99,14 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
                 if (info.get("avail") and key.startswith(prefix) and key not in current
                         and key[len(prefix):].split("|", 1)[0] in ok):
                     state.mark(key, False)
+    if migrating and not dry_run:
+        state.data["schema"] = state.SCHEMA
+        if migrated:
+            _deliver(notifiers, Message(
+                "ticketwatch upgraded: now scanning every language",
+                ["Shows already on sale that I had not seen before (not re-sent):",
+                 ", ".join(f"{lang} {n}" for lang, n in sorted(migrated.items())),
+                 "Anything new from here on will alert. Send /shows to see what's on sale now."]), dry_run)
     if not dry_run:
         state.save()
     return sent
@@ -149,6 +162,18 @@ def lookup_theatres(watch: Watch) -> list[str]:
     return sorted(names)
 
 
+def lookup_shows(watch: Watch) -> list[str]:
+    """Plain-text tables of every show currently on sale that matches the watch's filters."""
+    shows: list[Show] = []
+    with make_client() as client:
+        for p in watch.providers:
+            try:
+                shows += [s for s in get_provider(p).fetch(client, watch).shows if matches(s, watch)]
+            except Exception as e:
+                log.warning("shows lookup via %s failed: %s", p, e)
+    return [m.text() for m in format_messages(watch, shows)] if shows else []
+
+
 def run_loop(cfg: Config, state_path: str) -> None:
     import os
     import threading
@@ -163,7 +188,7 @@ def run_loop(cfg: Config, state_path: str) -> None:
 
     token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if token and chat and any(n.get("type") == "telegram" for n in cfg.notifiers):
-        cmds = Commands(store, wake.set, lookup_theatres, cfg.settings.interval_seconds)
+        cmds = Commands(store, wake.set, lookup_theatres, cfg.settings.interval_seconds, lookup_shows)
         TelegramBot(token, chat, cmds).start()
         log.info("Telegram command bot started (send /help to your bot)")
 

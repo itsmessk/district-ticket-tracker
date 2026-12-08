@@ -64,6 +64,17 @@ def parse_shows(data: dict, *, page_url: str) -> list[Show]:
     return list(shows.values())
 
 
+def parse_groups(data: dict) -> dict[str, str]:
+    """{group id: language}. District lists each language/format of a movie as its own group
+    and the page only returns sessions for ONE group (the default), so every group must be fetched."""
+    out: dict[str, str] = {}
+    for d in walk(data):
+        gid = d.get("fmtGrpId")
+        if isinstance(gid, str) and gid and isinstance(d.get("language"), str):
+            out[gid] = d["language"]
+    return out
+
+
 class District(Provider):
     name = "district"
 
@@ -81,23 +92,37 @@ class District(Provider):
             slug, mv = found
             base_url = f"{BASE}/movies/{slug}-movie-tickets-in-{city}-{mv}"
 
-        html = get_text(client, base_url)
-        pending, done = [], set()
-        while True:
+        def load(url: str) -> tuple[list[Show], dict | None, str]:
+            html = get_text(client, url)
             data = parse_next_data(html)
-            if data is not None:
-                res.shows += parse_shows(data, page_url=base_url)
-                for d in FROMDATE_RE.findall(html):
-                    if d not in done and d not in pending:
-                        pending.append(d)
-            if not pending or len(done) >= watch.max_dates:
-                break
-            d = pending.pop(0)
-            done.add(d)
+            return (parse_shows(data, page_url=base_url) if data else []), data, html
+
+        shows, data, html = load(base_url)                    # default group, default date
+        res.shows += shows
+        groups = parse_groups(data) if data else {}
+        all_dates = list(dict.fromkeys(FROMDATE_RE.findall(html)))   # only the main page lists the dates
+
+        # every language/format group, each on its default date, then on every other open date
+        for gid in groups:
             try:
-                html = get_text(client, f"{base_url}?fromdate={d}")
+                g_shows, _, _ = load(f"{base_url}?frmtid={gid}")
             except FetchError:
                 continue
+            res.shows += g_shows
+            have = {s.date for s in g_shows}
+            dates = [d for d in all_dates if d not in have]
+            for d in dates[: max(watch.max_dates - 1, 0)]:
+                try:
+                    res.shows += load(f"{base_url}?frmtid={gid}&fromdate={d}")[0]
+                except FetchError:
+                    continue
+        if not groups:                                         # page without groups: just walk the dates
+            have = {s.date for s in shows}
+            for d in [d for d in all_dates if d not in have][: max(watch.max_dates - 1, 0)]:
+                try:
+                    res.shows += load(f"{base_url}?fromdate={d}")[0]
+                except FetchError:
+                    continue
         res.shows = list({s.key: s for s in res.shows}.values())
         if not res.shows:
             res.note = "movie page found but no showtimes are open yet"

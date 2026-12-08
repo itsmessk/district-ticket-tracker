@@ -8,14 +8,17 @@ from pathlib import Path
 class State:
     """Remembers which shows were already announced so you get each alert once."""
 
-    MAX_KEYS = 5000
+    MAX_KEYS = 20000
+    SCHEMA = 2     # 2: District language groups are scanned, so newly found shows are recorded silently once
 
     def __init__(self, path: str):
         self.path = Path(path)
-        self.data: dict = {"shows": {}, "failures": {}}
+        self.data: dict = {"shows": {}, "failures": {}, "schema": self.SCHEMA}
         if self.path.is_file():
             try:
-                self.data.update(json.loads(self.path.read_text(encoding="utf8")))
+                loaded = json.loads(self.path.read_text(encoding="utf8"))
+                loaded.setdefault("schema", 1)      # files written before schema 2 lack the key
+                self.data.update(loaded)
             except (json.JSONDecodeError, OSError):
                 pass
 

@@ -257,11 +257,12 @@ def test_new_show_alert_is_a_table_with_separate_language_and_format():
     w = Watch("w", "Avengers", "chennai")
     shows = [tiered(0, 8, 10), show(time="01:00 PM", seats=40, format="MS INFINITY VISION 3D", language="Hindi")]
     m = runner.format_messages(w, shows)[0]
-    head = m.lines[1]
-    assert [h for h in head.split()][:5] == ["Date", "Time", "Language", "Format", "Seats"]
+    assert m.lines[1].split() == ["Time", "Language", "Format", "Seats"]
+    assert m.lines[2] == "Thu 17 Dec"                              # date is a heading, not a column
     body = " | ".join(m.lines)
-    assert "Thu 17 Dec" in body and "09:55 AM" in body and "Tamil" in body and "IMAX 3D" in body
-    assert "Hindi" in body and "MS INFINITY VISION 3D" in body
+    assert "09:55 AM" in body and "Tamil" in body and "IMAX 3D" in body
+    assert "Hindi" in body and "Infinity 3D" in body               # long format names are shortened
+    assert max(len(x) for x in m.lines[1:]) <= 42                      # fits a phone screen
     assert "PLATINUM 0  GOLD 8  SILVER 10" in body                  # tier counts on the line below
     assert m.rich.startswith("<b>PVR Palazzo") and "<pre>" in m.rich and "</pre>" in m.rich
     assert "<b>Tickets open: Avengers</b>" in m.html() and "<pre>" in m.html()
@@ -280,5 +281,42 @@ def test_release_table():
     rel, _ = detect(snapshot(tiered(0, 8, 10)), tiered(12, 8, 10), 5)
     m = runner.format_releases(w, [(tiered(12, 8, 10), rel)])[0]
     body = " | ".join(m.lines)
-    assert "Seats released" in m.title and "PLATINUM 0->12" in body and "total 18->30" in body
+    assert "Seats released" in m.title and "released: PLATINUM 0->12 | total 18->30" in body
     assert "now: GOLD 8  SILVER 10" in body and "Language" in body and "Format" in body
+
+
+def test_short_format():
+    from ticketwatch.formatting import short_format
+    assert short_format("MS INFINITY VISION 3D") == "Infinity 3D" and short_format("2D") == "2D"
+
+
+def test_district_discovers_all_language_groups():
+    data = {"a": {"language": "English", "fmtGrpId": "Mm5d", "number_of_sessions": 0},
+            "b": [{"language": "Tamil", "fmtGrpId": "chjP"}], "c": {"fmtGrpId": "", "language": "x"}}
+    assert district.parse_groups(data) == {"Mm5d": "English", "chjP": "Tamil"}
+
+
+def test_upgrade_records_new_languages_silently_once(tmp_path, monkeypatch):
+    prov = FakeProvider([show(language="Tamil")])
+    monkeypatch.setattr(runner, "get_provider", lambda name: prov)
+    cfg = Config(Settings(), [], [Watch("w", "Avengers", "chennai", providers=["district"])])
+    path = str(tmp_path / "s.json")
+    sink, st = Sink(), State(path)
+    runner.run_once(cfg, [sink], st, client=object())                  # old-style state: Tamil only
+    st.data["schema"] = 1                                              # simulate a pre-upgrade state file
+    st.save()
+    prov.shows = [show(language="Tamil"), show(language="English"), show(language="English", time="01:00 PM")]
+    sink.msgs.clear()
+    st = State(path)
+    assert runner.run_once(cfg, [sink], st, client=object()) == 0      # no flood of English alerts
+    assert len(sink.msgs) == 1 and "English 2" in " ".join(sink.msgs[0].lines)
+    prov.shows.append(show(language="Hindi"))                          # a genuinely new language later DOES alert
+    assert runner.run_once(cfg, [sink], State(path), client=object()) == 1
+
+
+def test_bot_shows_command(tmp_path):
+    store = RuntimeStore(str(tmp_path / "r.json"), [Watch("a", "Avengers", "chennai", providers=["district"])])
+    c = Commands(store, lambda: None, lambda w: [], 300, lambda w: ["table1", "table2"])
+    assert c.handle("/shows") == "table1" + chr(10) * 2 + "table2"
+    c2 = Commands(store, lambda: None, lambda w: [], 300, lambda w: [])
+    assert "Nothing matching" in c2.handle("/shows 1")

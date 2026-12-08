@@ -29,18 +29,27 @@ def short_date(iso: str) -> str:
         return iso
 
 
-def table(header: list[str], rows: list[tuple[list[str], str]]) -> list[str]:
-    """Aligned text table. Each row is (cells, optional note printed on the line below)."""
-    widths = [max(len(c) for c in col) for col in zip(header, *[cells for cells, _ in rows])]
+def short_format(f: str) -> str:
+    """'MS INFINITY VISION 3D' -> 'Infinity 3D' so the table fits a phone screen."""
+    f = " ".join(f.split())
+    return f.upper().replace("MS INFINITY VISION", "Infinity").strip() if "INFINITY" in f.upper() else f
+
+
+def table(header: list[str], rows: list[tuple[str, list[str], list[str]]]) -> list[str]:
+    """Compact table. rows = (date heading, cells, detail lines printed under the row)."""
+    widths = [max(len(c) for c in col) for col in zip(header, *[cells for _, cells, _ in rows])]
 
     def fmt(cells: list[str]) -> str:
         return "  ".join(c.ljust(w) for c, w in zip(cells, widths)).rstrip()
 
     out = [fmt(header)]
-    for cells, note in rows:
+    last = None
+    for day, cells, details in rows:
+        if day != last:
+            out.append(day)
+            last = day
         out.append(fmt(cells))
-        if note:
-            out.append("  " + note)
+        out += ["  " + d for d in details]
     return out
 
 
@@ -93,9 +102,12 @@ def _by_theatre(items):
 def format_new(watch: Watch, new: list[Show], limit: int = 3000) -> list[Message]:
     blocks = []
     for (theatre, provider), shows in _by_theatre(new):
-        rows = [([short_date(s.date), s.time, s.language or "-", s.format or "-", _seats(s)], _tiers(s))
-                for s in sorted(shows, key=lambda x: (x.date, clock(x.time), x.format))]
-        blocks.append(Block(theatre, provider, table(["Date", "Time", "Language", "Format", "Seats"], rows)))
+        rows = []
+        for s in sorted(shows, key=lambda x: (x.date, clock(x.time), x.language, x.format)):
+            tiers = _tiers(s)
+            rows.append((short_date(s.date), [s.time, s.language or "-", short_format(s.format) or "-", _seats(s)],
+                         [tiers] if tiers else []))
+        blocks.append(Block(theatre, provider, table(["Time", "Language", "Format", "Seats"], rows)))
     return pack(f"Tickets open: {watch.movie}", blocks, new[0].url, limit)
 
 
@@ -103,13 +115,13 @@ def format_releases(watch: Watch, items: list[tuple[Show, Release]]) -> list[Mes
     blocks = []
     for (theatre, provider), rows_in in _by_theatre(items):
         rows = []
-        for s, r in sorted(rows_in, key=lambda x: (x[0].date, clock(x[0].time), x[0].format)):
+        for s, r in sorted(rows_in, key=lambda x: (x[0].date, clock(x[0].time), x[0].language, x[0].format)):
             changed = {label for label, _, _ in r.tiers}
             change = ", ".join(f"{label} {a}->{b}" for label, a, b in r.tiers)
             if r.total:
                 change += (" | " if change else "") + f"total {r.total[0]}->{r.total[1]}"
             rest = "  ".join(f"{label} {a}" for label, a, _ in s.areas if label not in changed)
-            rows.append(([short_date(s.date), s.time, s.language or "-", s.format or "-", change],
-                         ("now: " + rest) if rest else ""))
-        blocks.append(Block(theatre, provider, table(["Date", "Time", "Language", "Format", "Seats released"], rows)))
+            details = ["released: " + change] + (["now: " + rest] if rest else [])
+            rows.append((short_date(s.date), [s.time, s.language or "-", short_format(s.format) or "-"], details))
+        blocks.append(Block(theatre, provider, table(["Time", "Language", "Format"], rows)))
     return pack(f"Seats released: {watch.movie}", blocks, items[0][0].url)

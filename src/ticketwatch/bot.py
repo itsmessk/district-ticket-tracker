@@ -18,6 +18,7 @@ log = logging.getLogger("ticketwatch.bot")
 HELP = """ticketwatch commands
 
 /list - show what I'm watching
+/shows [n] - everything on sale now for watch n (your filters applied)
 /theatres [n] - theatres currently showing watch n (default 1)
 /theatre add <n> <name> - only these theatres (repeat to add more)
 /theatre remove <n> <name>
@@ -35,7 +36,7 @@ HELP = """ticketwatch commands
 /check - check right now
 /interval <seconds> - how often to check (min 30)"""
 
-COMMANDS = [("list", "What I'm watching"), ("theatres", "Theatres showing the movie"),
+COMMANDS = [("list", "What I'm watching"), ("shows", "Shows on sale now"), ("theatres", "Theatres showing the movie"),
             ("theatre", "Add/remove theatre filter"), ("set", "Language, format, dates, seats"),
             ("add", "Watch another movie"), ("remove", "Stop watching one"), ("pause", "Pause alerts"),
             ("resume", "Resume alerts"), ("check", "Check now"), ("interval", "Set check interval"),
@@ -59,8 +60,10 @@ class Commands:
     """Pure command handling, no network except the injected theatre lookup (easy to test)."""
 
     def __init__(self, store: RuntimeStore, wake: Callable[[], None],
-                 lookup: Callable[[Watch], list[str]], default_interval: int):
+                 lookup: Callable[[Watch], list[str]], default_interval: int,
+                 shows_lookup: Callable[[Watch], list[str]] | None = None):
         self.store, self.wake, self.lookup, self.default_interval = store, wake, lookup, default_interval
+        self.shows_lookup = shows_lookup
 
     def _watch(self, token: str | None) -> tuple[int, Watch] | str:
         try:
@@ -94,6 +97,20 @@ class Commands:
         if not s.watches:
             return head + "\nNothing is being watched. Use /add <movie> @ <city>"
         return head + "\n\n" + "\n\n".join(describe(i, w) for i, w in enumerate(s.watches, 1))
+
+    def cmd_shows(self, rest):
+        r = self._watch(rest or None)
+        if isinstance(r, str):
+            return r
+        n, w = r
+        if not self.shows_lookup:
+            return "Not available."
+        chunks = self.shows_lookup(w)
+        if not chunks:
+            return f"Nothing matching your filters is on sale for '{w.movie}' right now."
+        gap = chr(10) * 2
+        extra = f"{gap}...and {len(chunks) - 3} more. Narrow it with /theatre or /set." if len(chunks) > 3 else ""
+        return gap.join(chunks[:3]) + extra
 
     def cmd_theatres(self, rest):
         r = self._watch(rest or None)
