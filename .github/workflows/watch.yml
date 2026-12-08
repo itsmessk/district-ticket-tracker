@@ -9,6 +9,8 @@ concurrency: watch
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      TICKETWATCH_CONFIG: ${{ secrets.TICKETWATCH_CONFIG }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,8 +25,6 @@ jobs:
       - name: Write config from secret
         if: env.TICKETWATCH_CONFIG != ''
         run: printf '%s' "$TICKETWATCH_CONFIG" > config.yaml
-        env:
-          TICKETWATCH_CONFIG: ${{ secrets.TICKETWATCH_CONFIG }}
       - run: ticketwatch once -c config.yaml --state state.json
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
