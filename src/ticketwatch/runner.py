@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 import random
 import time
 from collections import defaultdict
@@ -146,10 +147,14 @@ def run_loop(cfg: Config, state_path: str) -> None:
     notifiers = [build_notifier(n) for n in cfg.notifiers]
     s = cfg.settings
     log.info("Watching %d movie(s) every ~%ds", len(cfg.watches), s.interval_seconds)
+    first_start = not Path(state_path).exists()
     with make_client() as client:
         while True:
             try:
-                run_once(cfg, notifiers, State(state_path), client)
+                # With no saved state, everything currently on sale would look "new" and flood
+                # you with alerts. Record it silently first; only later shows alert.
+                run_once(cfg, notifiers, State(state_path), client, baseline=first_start)
+                first_start = False
             except Exception:
                 log.exception("cycle failed")
             time.sleep(s.interval_seconds + random.uniform(0, s.jitter_seconds))
