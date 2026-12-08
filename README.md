@@ -1,18 +1,20 @@
-# 🎟️ ticketwatch
+# 🎟️ District Ticket Tracker (ticketwatch)
 
-**Know the moment movie tickets open. Any movie, any theatre, any city.**
+**A movie ticket alert bot for [District](https://www.district.in): get notified on Telegram the moment bookings open, or held-back seats are released.**
+Any movie, any theatre, any city. Free and open source.
 
 [![CI](https://github.com/itsmessk/ticketwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/itsmessk/ticketwatch/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-ticketwatch watches booking sites for you and pings your phone (Telegram, ntfy or Discord) when:
+Waiting for advance booking of a big release (Avengers, Dune, a Rajinikanth or Vijay film...)? Tired of refreshing the app?
+This is a **movie ticket notification** tool for District: it checks for you and pings your phone (Telegram, ntfy or Discord) when:
 
-- 🆕 **a show opens** at a theatre you care about
+- 🆕 **booking opens** for a show at a theatre you care about, in any language or format (IMAX, 3D, Infinity...)
 - 🔓 **held-back seats are released**: theatres often block the premium rows and release them later once the cheap ones sell out
-- ⚠️ **a site breaks** (blocked, or layout changed), so silence never means "nothing happened"
+- ⚠️ **the site breaks** (blocked, or layout changed), so silence never means "nothing happened"
 
-You can run it on your PC or free-ish in the cloud, and **edit everything from Telegram** without touching a server.
+You can run it on your PC or on a cloud host, and **edit everything from Telegram** without touching a server.
 
 ```
 Tickets open: Dune Part Three
