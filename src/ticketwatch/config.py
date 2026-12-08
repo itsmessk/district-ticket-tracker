@@ -53,7 +53,7 @@ def parse_watch(raw: dict) -> Watch:
         theatres=_as_list(raw.get("theatres")), dates=_as_list(raw.get("dates")),
         languages=_as_list(raw.get("languages")), formats=_as_list(raw.get("formats")),
         min_seats=int(raw.get("min_seats", 1)), urls=dict(raw.get("urls") or {}),
-        max_dates=int(raw.get("max_dates", 7)),
+        max_dates=int(raw.get("max_dates", 7)), seat_alert=int(raw.get("seat_alert", 5)),
     )
     if raw.get("providers"):
         w.providers = [p.lower() for p in _as_list(raw["providers"])]

@@ -7,6 +7,7 @@ You say what you are waiting for; it checks on a schedule and tells you once per
 - Sites: **District** (working), **BookMyShow** (see [Limitations](#limitations))
 - Notifiers: **Telegram**, ntfy, Discord, console
 - Run it on your PC, in Docker/Railway, or free on GitHub Actions
+- **Seat-release alerts**: theatres often hold back premium rows and release them later. For shows already on sale, you're told when seats (or a whole price tier) rise by `seat_alert` (default 5), e.g. `PLATINUM 0 -> 12`
 - Each show is announced once; if it sells out and comes back, you are told again
 - You get a warning if a site keeps failing (blocked, or layout changed)
 
@@ -38,6 +39,7 @@ Once running, message your bot (only your own chat is accepted):
 | `/theatres` | theatres currently showing the movie |
 | `/theatre add 1 Kolathur` | only alert for theatres matching that name (repeat to add more) |
 | `/theatre remove 1 Kolathur` / `/theatre clear 1` | remove one / back to all theatres |
+| `/set 1 seatalert 5` / `off` | alert when seats are released on a show (or a price tier) |
 | `/set 1 languages Tamil` · `formats IMAX` · `dates 2026-12-19` · `seats 2` | filters (`clear` removes one) |
 | `/add Dune Part Three @ chennai` / `/remove 2` | watch another movie / stop |
 | `/pause` · `/resume` · `/check` · `/interval 60` | control the loop |

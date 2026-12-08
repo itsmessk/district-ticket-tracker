@@ -177,3 +177,76 @@ def test_bot_add_remove_pause_interval_and_errors(tmp_path):
     assert store.interval == 60
     assert "Unknown" in c.handle("/nope") and "/help" in c.handle("hello")
     assert "Kolathur" in c.handle("/theatres")
+
+
+# --- seat release detection ---------------------------------------------------------------
+from ticketwatch.seats import detect, snapshot
+
+
+def tiered(platinum, gold, silver):
+    return show(seats=None, areas=(("PLATINUM", platinum, 40), ("GOLD", gold, 60), ("SILVER", silver, 200)))
+
+
+def test_held_back_top_tier_release_is_detected():
+    ref = snapshot(tiered(0, 20, 50))
+    rel, ref = detect(ref, tiered(0, 8, 10), 5)             # lots booked: nothing released
+    assert not rel
+    rel, ref = detect(ref, tiered(12, 8, 10), 5)            # platinum released after the rush
+    assert [(t, a, b) for t, a, b in rel.tiers] == [("PLATINUM", 0, 12)]
+    assert rel.total == (18, 30) and "PLATINUM 0 -> 12" in rel.text()
+    rel, ref = detect(ref, tiered(12, 8, 10), 5)            # same numbers next check: no repeat
+    assert not rel
+
+
+def test_small_cancellations_ignored_but_trickle_after_a_dip_counts():
+    ref = snapshot(tiered(0, 20, 50))
+    rel, ref = detect(ref, tiered(0, 21, 52), 5)            # +1/+2 cancellations: ignored
+    assert not rel
+    rel, ref = detect(ref, tiered(0, 5, 52), 5)             # gold sells down to 5 -> low-water mark drops
+    rel, ref = detect(ref, tiered(0, 11, 52), 5)            # gold climbs +6 from the low point
+    assert [t for t, *_ in rel.tiers] == ["GOLD"]
+
+
+def test_seat_alert_off_and_no_tier_data():
+    ref = snapshot(tiered(0, 20, 50))
+    assert not detect(ref, tiered(30, 20, 50), 0)[0]
+    plain = show(seats=10)
+    rel, _ = detect(snapshot(plain), show(seats=25), 5)      # sites without tiers: total only
+    assert rel.total == (10, 25) and not rel.tiers
+    assert detect(None, tiered(1, 1, 1), 5)[0].total is None  # first sighting just records
+
+
+def test_district_parses_tiers():
+    data = {"c": {"cinemaInfo": {"name": "X"}, "sessions": [{"showDate": "2026-12-20", "showTimeText": "09:50 AM",
+            "avail": 12, "areas": [{"label": "PLATINUM", "sAvail": 0, "sTotal": 40},
+                                   {"label": "GOLD", "sAvail": 12, "sTotal": 60}, {"label": "GOLD", "sAvail": 1}]}]}}
+    s = district.parse_shows(data, page_url="u")[0]
+    assert s.areas == (("PLATINUM", 0, 40), ("GOLD", 12, 60), ("GOLD #2", 1, 0))
+
+
+def test_runner_alerts_on_release_once(tmp_path, monkeypatch):
+    prov = FakeProvider([tiered(0, 20, 50)])
+    monkeypatch.setattr(runner, "get_provider", lambda name: prov)
+    cfg = Config(Settings(), [], [Watch("w", "Avengers", "chennai", providers=["district"], seat_alert=5)])
+    sink, st = Sink(), State(str(tmp_path / "s.json"))
+    c = object()
+    runner.run_once(cfg, [sink], st, client=c)                  # first look: silent
+    prov.shows = [tiered(0, 8, 10)]
+    assert runner.run_once(cfg, [sink], st, client=c) == 0
+    prov.shows = [tiered(14, 8, 10)]
+    assert runner.run_once(cfg, [sink], st, client=c) == 1
+    assert "Seats released" in sink.msgs[-1].title and "PLATINUM 0 -> 14" in sink.msgs[-1].lines[1]
+    assert runner.run_once(cfg, [sink], st, client=c) == 0      # not repeated
+    st2 = State(str(tmp_path / "s.json")); st2.save()
+    prov.shows = [tiered(14, 8, 10)]
+    assert runner.run_once(cfg, [sink], State(str(tmp_path / "s.json")), client=c) == 0   # survives reload
+    (State(str(tmp_path / "s.json"))).save()
+
+
+def test_bot_seatalert_command(tmp_path):
+    c, store, _ = make_cmds(tmp_path)
+    c.handle("/set 1 seatalert 8")
+    assert store.watches[0].seat_alert == 8 and "+8 seats" in c.handle("/list")
+    c.handle("/set 1 seatalert off")
+    assert store.watches[0].seat_alert == 0 and "off" in c.handle("/list")
+    assert "number" in c.handle("/set 1 seatalert lots")

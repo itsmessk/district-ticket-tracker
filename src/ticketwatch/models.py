@@ -27,6 +27,7 @@ class Show:
     label: str = ""        # free text used for language/format filtering
     seats: int | None = None   # seats left, None if the site does not say
     bookable: bool = True      # False when sold out / closed
+    areas: tuple = ()          # ((tier label, seats left, tier capacity), ...) when the site reports tiers
 
     @property
     def key(self) -> str:
@@ -47,6 +48,7 @@ class Watch:
     min_seats: int = 1
     urls: dict[str, str] = field(default_factory=dict)   # optional direct page per provider
     max_dates: int = 7                                    # how many dates to scan per run
+    seat_alert: int = 5     # alert when a show's seats (or one price tier) rise by this many; 0 = off
 
 
 @dataclass

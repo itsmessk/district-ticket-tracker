@@ -44,13 +44,21 @@ def parse_shows(data: dict, *, page_url: str) -> list[Show]:
             if not isinstance(s, dict) or "showDate" not in s:
                 continue
             avail = s.get("avail")
+            areas, seen = [], {}
+            for a in s.get("areas") or []:
+                if isinstance(a, dict) and isinstance(a.get("sAvail"), int):
+                    label = str(a.get("label") or a.get("code") or "?")
+                    seen[label] = seen.get(label, 0) + 1
+                    if seen[label] > 1:
+                        label += f" #{seen[label]}"
+                    areas.append((label, a["sAvail"], int(a.get("sTotal") or 0)))
             show = Show(
                 provider="district", theatre=info.get("name", ""),
                 date=s["showDate"], time=s.get("showTimeText", ""),
                 url=page_url, language=str(s.get("lang", "")),
                 format=str(s.get("scrnFmt", "")), label=str(s.get("audi", "")),
                 seats=avail if isinstance(avail, int) else None,
-                bookable=not (avail == 0),
+                bookable=not (avail == 0), areas=tuple(areas),
             )
             shows[show.key] = show
     return list(shows.values())

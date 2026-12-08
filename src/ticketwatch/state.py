@@ -23,7 +23,17 @@ class State:
         return bool(self.data["shows"].get(key, {}).get("avail"))
 
     def mark(self, key: str, avail: bool) -> None:
+        old = self.data["shows"].get(key, {})
         self.data["shows"][key] = {"avail": avail, "ts": int(time.time())}
+        if avail and "seats" in old:
+            self.data["shows"][key]["seats"] = old["seats"]
+
+    def seat_ref(self, key: str) -> dict | None:
+        return self.data["shows"].get(key, {}).get("seats")
+
+    def set_seat_ref(self, key: str, ref: dict) -> None:
+        if key in self.data["shows"]:
+            self.data["shows"][key]["seats"] = ref
 
     def is_known(self, watch_name: str) -> bool:
         """True once a watch has had a successful first look (or has state from before this existed)."""

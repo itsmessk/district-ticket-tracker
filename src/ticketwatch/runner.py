@@ -14,6 +14,7 @@ from .matching import matches
 from .models import Show, Watch
 from .notifiers import Message, Notifier, build_notifier
 from .providers import get_provider
+from .seats import Release, detect, snapshot
 from .state import State
 
 log = logging.getLogger("ticketwatch")
@@ -72,7 +73,11 @@ def format_messages(watch: Watch, new: list[Show], limit: int = 3000) -> list[Me
                 for s in sorted(ss, key=lambda x: _clock(x.time)))
             lines.append(f"  {d}: {times}"[:600])
         blocks.append(lines)
-    # pack theatre blocks into messages that stay under the chat app's size limit
+    return _pack(f"Tickets open: {watch.movie}", blocks, new[0].url, limit)
+
+
+def _pack(title: str, blocks: list[list[str]], url: str, limit: int = 3000) -> list[Message]:
+    """Pack per-theatre blocks into messages that stay under the chat app's size limit."""
     chunks: list[list[str]] = [[]]
     size = 0
     for b in blocks:
@@ -83,8 +88,22 @@ def format_messages(watch: Watch, new: list[Show], limit: int = 3000) -> list[Me
         chunks[-1] += b
         size += n
     total = len(chunks)
-    return [Message(f"Tickets open: {watch.movie}" + (f" ({i}/{total})" if total > 1 else ""), c, url=new[0].url)
+    return [Message(title + (f" ({i}/{total})" if total > 1 else ""), c, url=url)
             for i, c in enumerate(chunks, 1)]
+
+
+def format_releases(watch: Watch, items: list[tuple[Show, Release]]) -> list[Message]:
+    by_theatre: dict[tuple[str, str], list[tuple[Show, Release]]] = defaultdict(list)
+    for s, r in items:
+        by_theatre[(s.theatre, s.provider)].append((s, r))
+    blocks = []
+    for (theatre, provider), rows in sorted(by_theatre.items()):
+        lines = [f"{theatre} [{provider}]"]
+        for s, r in sorted(rows, key=lambda x: (x[0].date, _clock(x[0].time))):
+            what = " ".join(x for x in (s.format if s.format != s.label else "", f"({s.language})" if s.language else "") if x)
+            lines.append(f"  {s.date} {s.time} {what}: {r.text()}"[:400])
+        blocks.append(lines)
+    return _pack(f"Seats released: {watch.movie}", blocks, items[0][0].url)
 
 
 def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx.Client | None = None,
@@ -124,6 +143,8 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
             if not dry_run:
                 for s in new:
                     state.mark(skey(s), True)
+        if not dry_run:
+            sent += _seat_releases(watch, shows, {skey(s) for s in new}, skey, state, notifiers, quiet)
         # A show that vanished (sold out / closed) is re-announced if it comes back.
         # Only reset keys of providers that answered this run, so an outage never wipes state.
         if not dry_run:
@@ -136,6 +157,30 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
     if not dry_run:
         state.save()
     return sent
+
+
+def _seat_releases(watch: Watch, shows: list[Show], new_keys: set[str], skey, state: State,
+                   notifiers: list[Notifier], quiet: bool) -> int:
+    """Alert when seats (or a whole price tier) were released on shows already on sale."""
+    found: list[tuple[Show, Release]] = []
+    pending: list[tuple[str, dict]] = []
+    for s in shows:
+        k = skey(s)
+        if k in new_keys:                      # just announced (or recorded): start tracking from now
+            if state.was_available(k):
+                state.set_seat_ref(k, snapshot(s))
+            continue
+        rel, ref = detect(state.seat_ref(k), s, watch.seat_alert)
+        if rel and not quiet:
+            found.append((s, rel))
+            pending.append((k, ref))           # commit only if the alert is actually delivered
+        else:
+            state.set_seat_ref(k, ref)
+    if found and all([_deliver(notifiers, m, False) for m in format_releases(watch, found)]):
+        for k, ref in pending:
+            state.set_seat_ref(k, ref)
+        return 1
+    return 0
 
 
 def _deliver(notifiers: list[Notifier], msg: Message, dry_run: bool) -> bool:

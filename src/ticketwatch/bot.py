@@ -26,6 +26,8 @@ HELP = """ticketwatch commands
 /set <n> formats IMAX, 3D
 /set <n> dates 2026-12-19, 2026-12-20
 /set <n> seats 2
+/set <n> seatalert 5 - alert when seats are released: a show (or one price
+   tier, e.g. held-back top rows) gains this many seats. "off" disables it.
 (use "clear" as the value to remove a filter)
 /add <movie> @ <city> - watch another movie
 /remove <n> - stop watching
@@ -45,7 +47,8 @@ def describe(i: int, w: Watch) -> str:
         return ", ".join(v) if v else "any"
     return (f"{i}. {w.movie} ({w.city}) [{', '.join(w.providers)}]\n"
             f"   theatres: {f(w.theatres)}\n   languages: {f(w.languages)} | formats: {f(w.formats)}\n"
-            f"   dates: {f(w.dates)} | min seats: {w.min_seats}")
+            f"   dates: {f(w.dates)} | min seats: {w.min_seats}\n"
+            f"   seat-release alert: {'+' + str(w.seat_alert) + ' seats' if w.seat_alert else 'off'}")
 
 
 def _split(s: str) -> list[str]:
@@ -140,7 +143,7 @@ class Commands:
     def cmd_set(self, rest):
         parts = rest.split(None, 2)
         if len(parts) < 3:
-            return "Usage: /set <n> languages|formats|dates|seats <value or clear>"
+            return "Usage: /set <n> languages|formats|dates|seats|seatalert <value or clear>"
         r = self._watch(parts[0])
         if isinstance(r, str):
             return r
@@ -162,8 +165,15 @@ class Commands:
                 w.min_seats = int(value)
             else:
                 return "Seats must be a number, 1 or more."
+        elif field in ("seatalert", "seat_alert"):
+            if clear or value.lower() == "off":
+                w.seat_alert = 0
+            elif value.isdigit() and int(value) >= 1:
+                w.seat_alert = int(value)
+            else:
+                return "Use a number (alert when seats rise by that many) or 'off'."
         else:
-            return "Field must be languages, formats, dates or seats."
+            return "Field must be languages, formats, dates, seats or seatalert."
         return self._changed(f"Watch {n} updated.\n{describe(n, w)}")
 
     def cmd_add(self, rest):
