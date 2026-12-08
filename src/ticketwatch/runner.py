@@ -105,11 +105,20 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
         for n in notes:
             log.info("[%s] %s", watch.name, n)
         skey = lambda s: f"{watch.name}#{s.key}"   # state is scoped per watch
+        first_look = not state.is_known(watch.name)
+        if ok:
+            state.set_known(watch.name)
+        quiet = baseline or first_look   # a brand-new watch records what's on sale instead of flooding you
         new = [s for s in shows if not state.was_available(skey(s))]
         log.info("[%s] %d matching shows, %d new", watch.name, len(shows), len(new))
-        if baseline:   # remember what is already on sale, tell nobody
+        if quiet:   # remember what is already on sale, tell nobody
             for s in new:
                 state.mark(skey(s), True)
+            if first_look and ok and not baseline and not dry_run:
+                _deliver(notifiers, Message(
+                    f"Now watching: {watch.movie} ({watch.city})",
+                    [f"{len(shows)} matching shows are already on sale; I won't re-send those.",
+                     "You'll be alerted about anything new."]), dry_run)
         elif new and all([_deliver(notifiers, m, dry_run) for m in format_messages(watch, new)]):
             sent += 1
             if not dry_run:
@@ -143,18 +152,48 @@ def _deliver(notifiers: list[Notifier], msg: Message, dry_run: bool) -> bool:
     return ok
 
 
+def lookup_theatres(watch: Watch) -> list[str]:
+    """Theatres currently listing the watch's movie (ignores the theatre filter)."""
+    names: set[str] = set()
+    with make_client() as client:
+        for p in watch.providers:
+            try:
+                names |= {sh.theatre for sh in get_provider(p).fetch(client, watch).shows}
+            except Exception as e:
+                log.warning("theatre lookup via %s failed: %s", p, e)
+    return sorted(names)
+
+
 def run_loop(cfg: Config, state_path: str) -> None:
+    import os
+    import threading
+    from dataclasses import replace
+
+    from .bot import Commands, TelegramBot
+    from .runtime import RuntimeStore
+
     notifiers = [build_notifier(n) for n in cfg.notifiers]
-    s = cfg.settings
-    log.info("Watching %d movie(s) every ~%ds", len(cfg.watches), s.interval_seconds)
+    store = RuntimeStore(str(Path(state_path).with_name("runtime.json")), cfg.watches)
+    wake = threading.Event()
+
+    token, chat = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
+    if token and chat and any(n.get("type") == "telegram" for n in cfg.notifiers):
+        cmds = Commands(store, wake.set, lookup_theatres, cfg.settings.interval_seconds)
+        TelegramBot(token, chat, cmds).start()
+        log.info("Telegram command bot started (send /help to your bot)")
+
     first_start = not Path(state_path).exists()
     with make_client() as client:
         while True:
-            try:
-                # With no saved state, everything currently on sale would look "new" and flood
-                # you with alerts. Record it silently first; only later shows alert.
-                run_once(cfg, notifiers, State(state_path), client, baseline=first_start)
-                first_start = False
-            except Exception:
-                log.exception("cycle failed")
-            time.sleep(s.interval_seconds + random.uniform(0, s.jitter_seconds))
+            watches, paused, interval = store.snapshot()
+            s = replace(cfg.settings, interval_seconds=interval or cfg.settings.interval_seconds)
+            if not paused and watches:
+                try:
+                    # With no saved state, everything on sale would look "new"; record it silently.
+                    run_once(replace(cfg, settings=s, watches=watches), notifiers, State(state_path), client,
+                             baseline=first_start)
+                    first_start = False
+                except Exception:
+                    log.exception("cycle failed")
+            wake.wait(s.interval_seconds + random.uniform(0, s.jitter_seconds))
+            wake.clear()

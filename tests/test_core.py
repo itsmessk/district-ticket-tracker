@@ -82,18 +82,20 @@ class Sink:
 
 
 def test_runner_notifies_once_then_again_after_sellout(tmp_path, monkeypatch):
-    prov = FakeProvider([show()])
+    prov = FakeProvider([])
     monkeypatch.setattr(runner, "get_provider", lambda name: prov)
     cfg = Config(Settings(), [], [Watch("w", "Avengers", "chennai", providers=["district"], theatres=["palazzo"])])
     sink, st = Sink(), State(str(tmp_path / "s.json"))
     c = object()
+    assert runner.run_once(cfg, [sink], st, client=c) == 0          # first look: movie not open yet
+    prov.shows = [show()]
     assert runner.run_once(cfg, [sink], st, client=c) == 1
     assert runner.run_once(cfg, [sink], st, client=c) == 0          # same show: no repeat
     prov.shows = []                                                 # sold out / gone
     runner.run_once(cfg, [sink], st, client=c)
     prov.shows = [show()]                                           # comes back
     assert runner.run_once(cfg, [sink], st, client=c) == 1
-    assert len(sink.msgs) == 2 and "Avengers" in sink.msgs[0].title
+    assert len(sink.msgs) == 3 and "Avengers" in sink.msgs[1].title   # [0] is the 'now watching' note
 
 
 def test_outage_does_not_reset_state(tmp_path, monkeypatch):
@@ -121,3 +123,57 @@ def test_repeated_failure_alerts_once(tmp_path, monkeypatch):
     for _ in range(4):
         runner.run_once(cfg, [sink], st, client=object())
     assert len(sink.msgs) == 1 and "keeps failing" in sink.msgs[0].title
+
+
+def test_first_look_at_open_movie_is_silent(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "get_provider", lambda name: FakeProvider([show(), show(time="01:00 PM")]))
+    cfg = Config(Settings(), [], [Watch("w", "Avengers", "chennai", providers=["district"])])
+    sink, st = Sink(), State(str(tmp_path / "s.json"))
+    assert runner.run_once(cfg, [sink], st, client=object()) == 0
+    assert "already on sale" in sink.msgs[0].lines[0]
+    assert runner.run_once(cfg, [sink], st, client=object()) == 0
+
+
+# --- Telegram command handling ---------------------------------------------------------
+from ticketwatch.bot import Commands
+from ticketwatch.runtime import RuntimeStore
+
+THEATRES = ["AGS Cinemas, Villivakkam, Chennai", "Kolathur Murugan Cinemas, Chennai", "PVR Palazzo, Chennai"]
+
+
+def make_cmds(tmp_path):
+    store = RuntimeStore(str(tmp_path / "runtime.json"), [Watch("a", "Avengers: Doomsday", "chennai", providers=["district"])])
+    woke = []
+    return Commands(store, lambda: woke.append(1), lambda w: THEATRES, 300), store, woke
+
+
+def test_bot_theatre_and_filters_persist(tmp_path):
+    c, store, woke = make_cmds(tmp_path)
+    r = c.handle("/theatre add 1 Kolathur")
+    assert "Kolathur Murugan" in r and store.watches[0].theatres == ["Kolathur"] and woke
+    assert "already" in c.handle("/theatre add 1 kolathur")
+    c.handle("/set 1 languages Tamil, Telugu")
+    c.handle("/set 1 seats 3")
+    assert "Bad" in c.handle("/set 1 dates 19-12-2026")
+    c.handle("/set 1 dates 2026-12-19")
+    reloaded = RuntimeStore(str(tmp_path / "runtime.json"), [])        # survives restart
+    w = reloaded.watches[0]
+    assert (w.theatres, w.languages, w.min_seats, w.dates) == (["Kolathur"], ["Tamil", "Telugu"], 3, ["2026-12-19"])
+    c.handle("/theatre remove 1 KOLATHUR")
+    assert store.watches[0].theatres == []
+
+
+def test_bot_add_remove_pause_interval_and_errors(tmp_path):
+    c, store, _ = make_cmds(tmp_path)
+    c.handle("/add Dune Part Three @ chennai")
+    assert [w.movie for w in store.watches] == ["Avengers: Doomsday", "Dune Part Three"]
+    assert "No watch number 9" in c.handle("/remove 9")
+    c.handle("/remove 2")
+    assert len(store.watches) == 1
+    c.handle("/pause")
+    assert store.paused and "PAUSED" in c.handle("/list")
+    assert "30 or more" in c.handle("/interval 5")
+    c.handle("/interval 60")
+    assert store.interval == 60
+    assert "Unknown" in c.handle("/nope") and "/help" in c.handle("hello")
+    assert "Kolathur" in c.handle("/theatres")

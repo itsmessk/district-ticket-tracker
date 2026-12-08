@@ -25,6 +25,15 @@ class State:
     def mark(self, key: str, avail: bool) -> None:
         self.data["shows"][key] = {"avail": avail, "ts": int(time.time())}
 
+    def is_known(self, watch_name: str) -> bool:
+        """True once a watch has had a successful first look (or has state from before this existed)."""
+        prefix = f"{watch_name}#"
+        return watch_name in self.data.setdefault("known", []) or any(k.startswith(prefix) for k in self.data["shows"])
+
+    def set_known(self, watch_name: str) -> None:
+        if watch_name not in self.data.setdefault("known", []):
+            self.data["known"].append(watch_name)
+
     def failures(self, key: str) -> int:
         return int(self.data["failures"].get(key, 0))
 

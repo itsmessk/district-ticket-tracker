@@ -1,8 +1,8 @@
 # Copy this file to config.yaml and edit. Secrets (Telegram token etc.) go in .env, never here.
 
 settings:
-  interval_seconds: 300      # how often to check when using `ticketwatch run`
-  jitter_seconds: 30         # random extra delay so you look less like a bot
+  interval_seconds: 60       # check every minute (site-friendly minimum is ~30)
+  jitter_seconds: 10
   state_file: state.json     # remembers what you were already told
   alert_after_failures: 3    # get a warning if a site keeps failing (blocked, layout changed)
 

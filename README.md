@@ -28,6 +28,24 @@ ticketwatch run                                # check every few minutes, foreve
 2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
 3. Put both in `.env` (never in `config.yaml`, never in git).
 
+## Control it from Telegram
+
+Once running, message your bot (only your own chat is accepted):
+
+| Command | What it does |
+|---|---|
+| `/list` | what is being watched, and its filters |
+| `/theatres` | theatres currently showing the movie |
+| `/theatre add 1 Kolathur` | only alert for theatres matching that name (repeat to add more) |
+| `/theatre remove 1 Kolathur` / `/theatre clear 1` | remove one / back to all theatres |
+| `/set 1 languages Tamil` · `formats IMAX` · `dates 2026-12-19` · `seats 2` | filters (`clear` removes one) |
+| `/add Dune Part Three @ chennai` / `/remove 2` | watch another movie / stop |
+| `/pause` · `/resume` · `/check` · `/interval 60` | control the loop |
+
+`config.yaml` only seeds the first start. After that, changes made in Telegram are saved (in `runtime.json`
+next to the state file) and survive restarts. Delete `runtime.json` to start from `config.yaml` again.
+A newly added movie records what is already on sale instead of flooding you.
+
 ## Config
 
 ```yaml
