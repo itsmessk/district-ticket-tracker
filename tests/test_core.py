@@ -257,11 +257,12 @@ def test_new_show_alert_is_a_table_with_separate_language_and_format():
     w = Watch("w", "Avengers", "chennai")
     shows = [tiered(0, 8, 10), show(time="01:00 PM", seats=40, format="MS INFINITY VISION 3D", language="Hindi")]
     m = runner.format_messages(w, shows)[0]
-    assert m.lines[1].split() == ["Time", "Language", "Format", "Seats"]
-    assert m.lines[2] == "Thu 17 Dec"                              # date is a heading, not a column
+    assert m.lines[1] == "Lang: Hindi | Infinity 3D"               # language and format in a heading
+    assert "  Thu 17 Dec" in m.lines
     body = " | ".join(m.lines)
     assert "09:55 AM" in body and "Tamil" in body and "IMAX 3D" in body
     assert "Hindi" in body and "Infinity 3D" in body               # long format names are shortened
+    assert "09:55 AM  40 seats" not in body and "01:00 PM  40 seats" in body
     assert max(len(x) for x in m.lines[1:]) <= 42                      # fits a phone screen
     assert "PLATINUM 0  GOLD 8  SILVER 10" in body                  # tier counts on the line below
     assert m.rich.startswith("<b>PVR Palazzo") and "<pre>" in m.rich and "</pre>" in m.rich
@@ -282,7 +283,7 @@ def test_release_table():
     m = runner.format_releases(w, [(tiered(12, 8, 10), rel)])[0]
     body = " | ".join(m.lines)
     assert "Seats released" in m.title and "released: PLATINUM 0->12 | total 18->30" in body
-    assert "now: GOLD 8  SILVER 10" in body and "Language" in body and "Format" in body
+    assert "now: GOLD 8  SILVER 10" in body and "Lang: Tamil | IMAX 3D" in body
 
 
 def test_short_format():

@@ -60,7 +60,7 @@ class Block:
         head = f"{theatre} [{provider}]"
         self.plain = [head, *table_lines]
         self.rich = f"<b>{html.escape(head)}</b>{NL}<pre>{html.escape(NL.join(table_lines))}</pre>"
-        self.size = sum(len(x) + 1 for x in self.plain)
+        self.size = max(sum(len(x) + 1 for x in self.plain), len(self.rich) + 2)   # HTML escaping makes it longer
 
 
 def pack(title: str, blocks: list[Block], url: str, limit: int = 3000) -> list[Message]:
@@ -99,29 +99,44 @@ def _by_theatre(items):
     return sorted(grouped.items())
 
 
+def _lines(entries) -> list[str]:
+    """entries = (show, [detail lines]); grouped as Lang/Format, then date, then one line per time."""
+    out, last_lf, last_day = [], None, None
+    for s, details in sorted(entries, key=lambda e: (e[0].language, e[0].format, e[0].date, clock(e[0].time))):
+        lf = (s.language or "-", short_format(s.format) or "-")
+        if lf != last_lf:
+            out.append(f"Lang: {lf[0]} | {lf[1]}")
+            last_lf, last_day = lf, None
+        if s.date != last_day:
+            out.append(f"  {short_date(s.date)}")
+            last_day = s.date
+        first, *rest = details
+        out.append(f"    {s.time}  {first}")
+        out += [f"       {d}" for d in rest]
+    return out
+
+
 def format_new(watch: Watch, new: list[Show], limit: int = 3000) -> list[Message]:
     blocks = []
     for (theatre, provider), shows in _by_theatre(new):
-        rows = []
-        for s in sorted(shows, key=lambda x: (x.date, clock(x.time), x.language, x.format)):
+        entries = []
+        for s in shows:
             tiers = _tiers(s)
-            rows.append((short_date(s.date), [s.time, s.language or "-", short_format(s.format) or "-", _seats(s)],
-                         [tiers] if tiers else []))
-        blocks.append(Block(theatre, provider, table(["Time", "Language", "Format", "Seats"], rows)))
+            entries.append((s, [f"{_seats(s)} seats"] + ([tiers] if tiers else [])))
+        blocks.append(Block(theatre, provider, _lines(entries)))
     return pack(f"Tickets open: {watch.movie}", blocks, new[0].url, limit)
 
 
 def format_releases(watch: Watch, items: list[tuple[Show, Release]]) -> list[Message]:
     blocks = []
     for (theatre, provider), rows_in in _by_theatre(items):
-        rows = []
-        for s, r in sorted(rows_in, key=lambda x: (x[0].date, clock(x[0].time), x[0].language, x[0].format)):
+        entries = []
+        for s, r in rows_in:
             changed = {label for label, _, _ in r.tiers}
             change = ", ".join(f"{label} {a}->{b}" for label, a, b in r.tiers)
             if r.total:
                 change += (" | " if change else "") + f"total {r.total[0]}->{r.total[1]}"
             rest = "  ".join(f"{label} {a}" for label, a, _ in s.areas if label not in changed)
-            details = ["released: " + change] + (["now: " + rest] if rest else [])
-            rows.append((short_date(s.date), [s.time, s.language or "-", short_format(s.format) or "-"], details))
-        blocks.append(Block(theatre, provider, table(["Time", "Language", "Format"], rows)))
+            entries.append((s, ["released: " + change] + (["now: " + rest] if rest else [])))
+        blocks.append(Block(theatre, provider, _lines(entries)))
     return pack(f"Seats released: {watch.movie}", blocks, items[0][0].url)
