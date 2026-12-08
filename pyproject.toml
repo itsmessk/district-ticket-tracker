@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.27", "pyyaml>=6.0"]
-authors = [{ name = "ticketwatch contributors" }]
+authors = [{ name = "Sundar Karthik S", email = "sundar1007karthik@gmail.com" }]
 classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3", "Topic :: Utilities"]
 keywords = ["district", "district ticket tracker", "movie ticket alert", "movie ticket notification", "booking open notifier", "ticket availability", "seat availability", "telegram bot", "movies", "india"]
 

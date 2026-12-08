@@ -1,10 +1,11 @@
-# Runs ticketwatch on GitHub's servers every ~10 minutes (the shortest reliable schedule).
-# Setup: fork the repo, add your settings as a file named `config.yaml` in a PRIVATE fork (or put the
+# Manual run of ticketwatch on GitHub's servers. NOTE: District currently blocks GitHub runners (HTTP 403), so this
+# is mostly for other providers. To run on a schedule in YOUR private fork, add under `on:`:
+# # Setup: fork the repo, add your settings as a file named `config.yaml` in a PRIVATE fork (or put the
 # YAML into the TICKETWATCH_CONFIG secret), and add TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID secrets.
 name: watch
 on:
-  schedule: [{ cron: "*/10 * * * *" }]
   workflow_dispatch: {}
+permissions: { contents: read }
 concurrency: watch
 jobs:
   check:
