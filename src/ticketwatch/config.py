@@ -43,6 +43,15 @@ def _as_list(v) -> list[str]:
     return [str(x) for x in v] if isinstance(v, list) else [str(v)]
 
 
+def parse_times(v) -> str:
+    """Validate a showtime window such as "18:00-23:30" (24h clock). Empty/None = any time."""
+    from .matching import parse_window
+    v = "" if v is None else str(v).strip()
+    if v and parse_window(v) is None:
+        raise ValueError(f"times must look like 18:00-23:30 (24h), got '{v}'")
+    return v
+
+
 def parse_watch(raw: dict) -> Watch:
     for req in ("movie", "city"):
         if not raw.get(req):
@@ -53,7 +62,7 @@ def parse_watch(raw: dict) -> Watch:
         theatres=_as_list(raw.get("theatres")), dates=_as_list(raw.get("dates")),
         languages=_as_list(raw.get("languages")), formats=_as_list(raw.get("formats")),
         min_seats=int(raw.get("min_seats", 1)), urls=dict(raw.get("urls") or {}),
-        max_dates=int(raw.get("max_dates", 7)), seat_alert=int(raw.get("seat_alert", 5)),
+        max_dates=int(raw.get("max_dates", 7)), times=parse_times(raw.get("times")), seat_alert=int(raw.get("seat_alert", 5)),
     )
     if raw.get("providers"):
         w.providers = [p.lower() for p in _as_list(raw["providers"])]

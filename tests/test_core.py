@@ -1,3 +1,4 @@
+import pytest
 from ticketwatch.config import Settings, Config
 from ticketwatch.matching import matches
 from ticketwatch.models import Show, Watch, ProviderResult
@@ -321,3 +322,45 @@ def test_bot_shows_command(tmp_path):
     assert c.handle("/shows") == "table1" + chr(10) * 2 + "table2"
     c2 = Commands(store, lambda: None, lambda w: [], 300, lambda w: [])
     assert "Nothing matching" in c2.handle("/shows 1")
+
+
+def test_showtime_window():
+    from ticketwatch.matching import in_window
+    assert in_window("07:30 PM", "18:00-23:30") and not in_window("09:55 AM", "18:00-23:30")
+    assert in_window("11:45 PM", "22:00-01:00") and in_window("12:30 AM", "22:00-01:00")
+    assert not in_window("03:00 PM", "22:00-01:00")
+    w = Watch("w", "m", "c", times="18:00-23:59")
+    assert matches(show(time="08:00 PM"), w) and not matches(show(time="09:55 AM"), w)
+
+
+def test_times_config_and_command(tmp_path):
+    import pytest
+    from ticketwatch.config import parse_watch
+    assert parse_watch({"movie": "m", "city": "c", "times": "18:00-23:30"}).times == "18:00-23:30"
+    with pytest.raises(ValueError):
+        parse_watch({"movie": "m", "city": "c", "times": "evening"})
+    store = RuntimeStore(str(tmp_path / "r.json"), [Watch("w", "m", "c")])
+    c = Commands(store, lambda: None, lambda w: [], 180)
+    assert "18:00-23:30" in c.handle("/set 1 times 18:00 - 23:30") and store.watches[0].times == "18:00-23:30"
+    assert "must look like" in c.handle("/set 1 times soon")
+    c.handle("/set 1 times clear")
+    assert store.watches[0].times == ""
+
+
+def test_email_notifier_sends_via_resend(monkeypatch):
+    from ticketwatch.notifiers import build_notifier, Message
+    import httpx
+    monkeypatch.setenv("RESEND_API_KEY", "re_secret")
+    monkeypatch.setenv("EMAIL_TO", "a@example.com, b@example.com")
+    sent = {}
+
+    def fake_post(url, **kw):
+        sent.update(url=url, **kw)
+        return httpx.Response(200, json={"id": "1"})
+    monkeypatch.setattr(httpx, "post", fake_post)
+    build_notifier({"type": "email"}).send(Message("Tickets open", ["x"], url="http://u"))
+    assert sent["url"] == "https://api.resend.com/emails" and sent["json"]["to"] == ["a@example.com", "b@example.com"]
+    assert sent["headers"]["Authorization"] == "Bearer re_secret" and sent["json"]["subject"] == "Tickets open"
+    monkeypatch.delenv("RESEND_API_KEY")
+    with pytest.raises(ValueError):
+        build_notifier({"type": "email"})

@@ -47,6 +47,7 @@ class Watch:
     formats: list[str] = field(default_factory=list)
     min_seats: int = 1
     urls: dict[str, str] = field(default_factory=dict)   # optional direct page per provider
+    times: str = ""          # showtime window like "18:00-23:30" (24h); empty = any time
     max_dates: int = 7                                    # how many dates to scan per run
     seat_alert: int = 5     # alert when a show's seats (or one price tier) rise by this many; 0 = off
 

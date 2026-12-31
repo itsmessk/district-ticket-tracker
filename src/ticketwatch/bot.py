@@ -27,6 +27,7 @@ HELP = """ticketwatch commands
 /set <n> formats IMAX, 3D
 /set <n> dates 2026-12-19, 2026-12-20
 /set <n> seats 2
+/set <n> times 18:00-23:30 - only shows starting in that window (24h)
 /set <n> seatalert 5 - alert when seats are released: a show (or one price
    tier, e.g. held-back top rows) gains this many seats. "off" disables it.
 (use "clear" as the value to remove a filter)
@@ -48,7 +49,7 @@ def describe(i: int, w: Watch) -> str:
         return ", ".join(v) if v else "any"
     return (f"{i}. {w.movie} ({w.city}) [{', '.join(w.providers)}]\n"
             f"   theatres: {f(w.theatres)}\n   languages: {f(w.languages)} | formats: {f(w.formats)}\n"
-            f"   dates: {f(w.dates)} | min seats: {w.min_seats}\n"
+            f"   dates: {f(w.dates)} | times: {w.times or 'any'} | min seats: {w.min_seats}\n"
             f"   seat-release alert: {'+' + str(w.seat_alert) + ' seats' if w.seat_alert else 'off'}")
 
 
@@ -160,7 +161,7 @@ class Commands:
     def cmd_set(self, rest):
         parts = rest.split(None, 2)
         if len(parts) < 3:
-            return "Usage: /set <n> languages|formats|dates|seats|seatalert <value or clear>"
+            return "Usage: /set <n> languages|formats|dates|times|seats|seatalert <value or clear>"
         r = self._watch(parts[0])
         if isinstance(r, str):
             return r
@@ -175,6 +176,11 @@ class Commands:
             if bad:
                 return f"Dates must look like 2026-12-19. Bad: {', '.join(bad)}"
             w.dates = vals
+        elif field in ("times", "time"):
+            from .matching import parse_window
+            if not clear and parse_window(value) is None:
+                return "Times must look like 18:00-23:30 (24h clock), or 'clear'."
+            w.times = "" if clear else value.replace(" ", "")
         elif field in ("seats", "min_seats"):
             if clear:
                 w.min_seats = 1
@@ -190,7 +196,7 @@ class Commands:
             else:
                 return "Use a number (alert when seats rise by that many) or 'off'."
         else:
-            return "Field must be languages, formats, dates, seats or seatalert."
+            return "Field must be languages, formats, dates, times, seats or seatalert."
         return self._changed(f"Watch {n} updated.\n{describe(n, w)}")
 
     def cmd_add(self, rest):

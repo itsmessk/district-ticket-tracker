@@ -33,6 +33,8 @@ Lang: Tamil | Infinity 3D
 
 - Any movie, any city; filters for theatre, date, language, format and minimum seats left
 - **All languages and formats** (Tamil, English, Hindi... IMAX, 3D, Infinity...) are scanned and shown separately
+- **Showtime filter**: only alert for shows in a window, e.g. evenings `18:00-23:30`
+- **Email alerts** through [Resend](https://resend.com) (free tier), as well as Telegram, ntfy and Discord
 - Per-price-tier seat counts, and `PLATINUM 0 -> 12` style **seat-release alerts**
 - Each show is announced once; if it sells out and returns, you are told again
 - **Telegram control panel**: `/shows`, `/theatres`, `/theatre add`, `/set`, `/add`, `/pause`, `/interval`...
@@ -53,6 +55,14 @@ ticketwatch once --dry-run                     # print what would be sent
 ticketwatch run                                # check every few minutes, forever
 ```
 
+### Email instead of (or as well as) Telegram
+1. Create a free account at [resend.com](https://resend.com) and make an API key.
+2. In `.env`: `RESEND_API_KEY=re_...` and `EMAIL_TO=you@example.com` (comma-separate several).
+3. In `config.yaml` add `- type: email` under `notifiers`.
+
+Without a verified domain, Resend's test sender only delivers to your own Resend account email, which is fine for personal use.
+Add the sender to your primary inbox so it does not land in spam.
+
 ### Telegram setup
 1. Message **@BotFather**, send `/newbot`, copy the token.
 2. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
@@ -70,6 +80,7 @@ Only the chat id you configure is obeyed; messages from anyone else are ignored.
 | `/theatre add 1 PVR` | only alert for theatres matching that name (repeat to add more) |
 | `/theatre remove 1 PVR` / `/theatre clear 1` | remove one / back to all theatres |
 | `/set 1 seatalert 5` / `off` | alert when seats are released on a show (or a price tier) |
+| `/set 1 times 18:00-23:30` / `clear` | only shows starting in that window (24h clock) |
 | `/set 1 languages Tamil` · `formats IMAX` · `dates 2026-12-19` · `seats 2` | filters (`clear` removes one) |
 | `/add Dune Part Three @ chennai` / `/remove 2` | watch another movie / stop |
 | `/pause` · `/resume` · `/check` · `/interval 180` | control the loop |
@@ -87,6 +98,7 @@ watches:
     dates: ["2026-12-19"]                        # empty = any
     languages: [Hindi]
     formats: [IMAX]
+    times: "18:00-23:30"                         # only evening shows, empty = any time
     min_seats: 2
     seat_alert: 5                                # seat-release alert threshold, 0 = off
 ```
