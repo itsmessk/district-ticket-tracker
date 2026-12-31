@@ -364,3 +364,24 @@ def test_email_notifier_sends_via_resend(monkeypatch):
     monkeypatch.delenv("RESEND_API_KEY")
     with pytest.raises(ValueError):
         build_notifier({"type": "email"})
+
+
+def test_heartbeat_timing_and_message(tmp_path):
+    st = State(str(tmp_path / "s.json"))
+    assert not runner.heartbeat_due(st, 24, now=1000)            # first call only starts the clock
+    assert not runner.heartbeat_due(st, 24, now=1000 + 23 * 3600)
+    assert runner.heartbeat_due(st, 24, now=1000 + 24 * 3600)
+    assert not runner.heartbeat_due(st, 0, now=10**9)             # 0 = off
+    m = runner.heartbeat_message([{"watch": "w", "movie": "Dune", "shows": 12, "failed": ["district"]}], False, 180)
+    body = " ".join(m.lines)
+    assert "still watching" in m.title and "Dune: 12 matching shows" in body and "district failing" in body
+    assert "Paused" in runner.heartbeat_message([], True, 180).lines[0]
+
+
+def test_run_once_fills_report(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "get_provider", lambda name: FakeProvider([show()]))
+    rep = []
+    w = Watch("w", "Dune", "c", providers=["district"])
+    runner.run_once(Config(Settings(), [{"type": "console"}], [w]), [], State(str(tmp_path / "s.json")),
+                    client=object(), dry_run=True, report=rep)
+    assert rep == [{"watch": "w", "movie": "Dune", "shows": 1, "failed": []}]

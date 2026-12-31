@@ -47,8 +47,9 @@ def collect(client: httpx.Client, watch: Watch, state: State,
 
 
 def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx.Client | None = None,
-             dry_run: bool = False, baseline: bool = False) -> int:
-    """One pass over all watches. Returns number of alerts sent."""
+             dry_run: bool = False, baseline: bool = False, report: list | None = None) -> int:
+    """One pass over all watches. Returns number of alerts sent.
+    If `report` is a list, one status dict per watch is appended (used for the daily heartbeat)."""
     client = client or make_client()
     sent = 0
     migrating = state.data.get("schema", 1) < state.SCHEMA and not baseline
@@ -65,6 +66,9 @@ def run_once(cfg: Config, notifiers: list[Notifier], state: State, client: httpx
         shows, notes, ok = collect(client, watch, state, notify_failure)
         for n in notes:
             log.info("[%s] %s", watch.name, n)
+        if report is not None:
+            report.append({"watch": watch.name, "movie": watch.movie, "shows": len(shows),
+                           "failed": [p for p in watch.providers if p not in ok]})
         skey = lambda s: f"{watch.name}#{s.key}"   # state is scoped per watch
         first_look = not state.is_known(watch.name)
         if ok:
@@ -136,6 +140,27 @@ def _seat_releases(watch: Watch, shows: list[Show], new_keys: set[str], skey, st
     return 0
 
 
+def heartbeat_due(state: State, hours: float, now: float | None = None) -> bool:
+    """True when it is time for a "still watching" message. The first call only starts the clock."""
+    if hours <= 0:
+        return False
+    now = time.time() if now is None else now
+    last = state.data.get("heartbeat")
+    if last is None:
+        state.data["heartbeat"] = now
+        return False
+    return now - float(last) >= hours * 3600
+
+
+def heartbeat_message(report: list[dict], paused: bool, interval: int) -> Message:
+    lines = ["Paused (send /resume to continue)." if paused else f"Checking every {interval}s."]
+    for r in report:
+        bad = f"  WARNING: {', '.join(r['failed'])} failing" if r["failed"] else ""
+        lines.append(f"- {r['movie']}: {r['shows']} matching shows on sale{bad}")
+    lines.append("No message from me for a day means I have stopped.")
+    return Message("ticketwatch: still watching", lines)
+
+
 def _deliver(notifiers: list[Notifier], msg: Message, dry_run: bool) -> bool:
     if dry_run:
         print(msg.text())
@@ -197,13 +222,22 @@ def run_loop(cfg: Config, state_path: str) -> None:
         while True:
             watches, paused, interval = store.snapshot()
             s = replace(cfg.settings, interval_seconds=interval or cfg.settings.interval_seconds)
+            report: list[dict] = []
+            st = State(state_path)
             if not paused and watches:
                 try:
                     # With no saved state, everything on sale would look "new"; record it silently.
-                    run_once(replace(cfg, settings=s, watches=watches), notifiers, State(state_path), client,
-                             baseline=first_start)
+                    run_once(replace(cfg, settings=s, watches=watches), notifiers, st, client,
+                             baseline=first_start, report=report)
                     first_start = False
                 except Exception:
                     log.exception("cycle failed")
+            try:
+                if heartbeat_due(st, cfg.settings.heartbeat_hours):
+                    if _deliver(notifiers, heartbeat_message(report, paused, s.interval_seconds), False):
+                        st.data["heartbeat"] = time.time()
+                st.save()
+            except Exception:
+                log.exception("heartbeat failed")
             wake.wait(s.interval_seconds + random.uniform(0, s.jitter_seconds))
             wake.clear()

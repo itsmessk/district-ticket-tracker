@@ -15,6 +15,7 @@ class Settings:
     jitter_seconds: int = 30
     state_file: str = "state.json"
     alert_after_failures: int = 3
+    heartbeat_hours: float = 24    # "still watching" message every N hours, so silence never hides a dead bot; 0 = off
 
 
 @dataclass
