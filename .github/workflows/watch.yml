@@ -19,7 +19,7 @@ jobs:
         with: { python-version: "3.12", cache: pip }
       - run: pip install .
       - name: Restore state (what you were already notified about)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: state.json
           key: ticketwatch-state-${{ github.run_id }}
